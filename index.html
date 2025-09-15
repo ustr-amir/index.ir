@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ماینینگ تتر حرفه‌ای</title>
+<script src="https://unpkg.com/@tonconnect/sdk@latest/dist/tonconnect-sdk.min.js"></script>
+<style>
+body {margin:0;font-family:Arial;background:#0f0f0f;color:#00ffcc;}
+header{padding:20px;text-align:center;font-size:22px;font-weight:bold;background:linear-gradient(90deg,#111,#222);}
+.container{max-width:600px;margin:auto;padding:20px;}
+.card{background:#111;border-radius:15px;padding:20px;margin-bottom:20px;box-shadow:0 0 15px #00ffcc;transition:0.3s;}
+.card:hover{box-shadow:0 0 25px #00ffcc;}
+.balance{font-size:28px;font-weight:bold;color:#00ffcc;margin:10px 0;text-align:center;}
+.btn{width:100%;padding:12px;margin-top:10px;border:none;border-radius:10px;font-size:16px;font-weight:bold;cursor:pointer;transition:0.3s;}
+.btn:hover{opacity:0.9;}
+.btn-mine{background:#00cc88;color:#fff;}
+.btn-withdraw{background:#ff0066;color:#fff;}
+.btn-upgrade{background:#0066ff;color:#fff;}
+.transactions{max-height:200px;overflow-y:auto;font-size:14px;margin-top:10px;}
+.tx{border-bottom:1px solid #222;padding:6px 0;}
+.upgrade-item{margin-bottom:10px;}
+.upgrade-item button{width:auto;padding:8px 12px;font-size:14px;}
+.click-animation{
+  position:absolute;
+  font-size:20px;
+  font-weight:bold;
+  color:#00ffcc;
+  pointer-events:none;
+  animation: floatUp 1s ease-out forwards;
+}
+@keyframes floatUp{
+  0%{opacity:1;transform:translateY(0);}
+  100%{opacity:0;transform:translateY(-50px);}
+}
+</style>
+</head>
+<body>
+
+<header>💎 ماینینگ تتر حرفه‌ای (USDT)</header>
+
+<div class="container">
+  <div class="card" style="position:relative;">
+    <p>موجودی شما:</p>
+    <div class="balance" id="balance">0.00 USDT</div>
+    <button class="btn btn-mine" onclick="mine(event)">⛏️ ماینینگ دستی</button>
+    <button class="btn btn-withdraw" id="withdrawBtn" onclick="withdraw()" disabled>📤 برداشت به Tonkeeper</button>
+    <button class="btn" id="connectBtn" onclick="connectWallet()">🔗 اتصال کیف پول Tonkeeper</button>
+  </div>
+
+  <div class="card">
+    <h3>🏪 فروشگاه ارتقا</h3>
+    <div class="upgrade-item">
+      <p>⚡ افزایش ماینینگ اتوماتیک: +0.02 USDT/min</p>
+      <button class="btn-upgrade" onclick="upgrade('auto',10,0.02)">خرید ارتقا (10 USDT)</button>
+    </div>
+    <div class="upgrade-item">
+      <p>💥 افزایش ماینینگ دستی: +0.02 USDT/کلیک</p>
+      <button class="btn-upgrade" onclick="upgrade('manual',15,0.02)">خرید ارتقا (15 USDT)</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>📜 تاریخچه تراکنش‌ها</h3>
+    <div class="transactions" id="transactions"></div>
+  </div>
+</div>
+
+<script>
+let balance = parseFloat(localStorage.getItem("balance")) || 0;
+let transactions = JSON.parse(localStorage.getItem("transactions")) || [];
+let miningRate = parseFloat(localStorage.getItem("miningRate")) || 0.02; // USDT در دقیقه
+let manualRate = parseFloat(localStorage.getItem("manualRate")) || 0.05; // USDT کلیکی
+let tonConnect = null;
+let walletConnected = false;
+
+// ذخیره اطلاعات
+function saveData(){
+  localStorage.setItem("balance",balance);
+  localStorage.setItem("transactions",JSON.stringify(transactions));
+  localStorage.setItem("miningRate",miningRate);
+  localStorage.setItem("manualRate",manualRate);
+}
+
+// نمایش UI و تراکنش‌ها
+function updateUI(type=null, amount=null){
+  document.getElementById("balance").innerText = balance.toFixed(2)+" USDT";
+  document.getElementById("withdrawBtn").disabled = !walletConnected || balance<0.01;
+
+  const txList = document.getElementById("transactions");
+  txList.innerHTML="";
+  for(let i=transactions.length-1;i>=0;i--){
+    const tx=document.createElement("div");
+    tx.className="tx";
+    tx.innerText=`${transactions[i].time} | ${transactions[i].type}: ${transactions[i].amount}`;
+    txList.appendChild(tx);
+  }
+
+  if(type && amount){
+    transactions.push({time:new Date().toLocaleString(),type:type,amount:amount});
+    saveData();
+    updateUI();
+  }
+}
+
+// ماینینگ دستی با انیمیشن کلیک
+function mine(e){
+  balance += manualRate;
+  updateUI("ماینینگ دستی", `+${manualRate.toFixed(2)} USDT`);
+  saveData();
+  // انیمیشن کلیک
+  const span = document.createElement("span");
+  span.className="click-animation";
+  span.innerText=`+${manualRate.toFixed(2)}`;
+  span.style.left = e.clientX + "px";
+  span.style.top = e.clientY + "px";
+  document.body.appendChild(span);
+  setTimeout(()=>span.remove(),1000);
+}
+
+// ماینینگ اتوماتیک
+setInterval(()=>{
+  balance += miningRate;
+  updateUI("ماینینگ اتوماتیک", `+${miningRate.toFixed(2)} USDT`);
+  saveData();
+},60000);
+
+// اتصال کیف پول Tonkeeper
+async function connectWallet(){
+  tonConnect = new TON_CONNECT.TonConnectSDK({
+    manifestUrl: "https://yourdomain.com/tonconnect-manifest.json"
+  });
+  tonConnect.onStatusChange(wallet=>{
+    walletConnected = !!wallet;
+    updateUI();
+  });
+  await tonConnect.connect();
+}
+
+// برداشت واقعی
+async function withdraw(){
+  if(!walletConnected || balance<=0){alert("کیف پول متصل نیست یا موجودی کافی نیست!"); return;}
+  const tx = {
+    validUntil: Math.floor(Date.now()/1000)+300,
+    messages:[{address:"UQBUNQngqwo8FKsosWyYi_8P2M7YQPD9PA4MjMlKeUlBvjOq",amount:(balance*1000000).toString()}]
+  };
+  try{
+    await tonConnect.sendTransaction(tx);
+    updateUI("برداشت", `-${balance.toFixed(2)} USDT`);
+    balance = 0;
+    saveData();
+  }catch(e){alert("خطا در برداشت: "+e.message);}
+}
+
+// فروشگاه ارتقا چندمرحله‌ای
+function upgrade(type,cost,inc){
+  if(balance>=cost){
+    balance -= cost;
+    if(type==='auto') miningRate += inc;
+    if(type==='manual') manualRate += inc;
+    updateUI(`ارتقا ${type==='auto'?'اتوماتیک':'دستی'}`, `+${inc.toFixed(2)} USDT`);
+    saveData();
+  } else alert("موجودی کافی نیست!");
+}
+
+// نمایش اولیه
+updateUI();
+</script>
+
+</body>
+</html>
